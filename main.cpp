@@ -1,7 +1,9 @@
 #include "monitor_rw.h"
 #include "control_atomico_rw.h"
+#include "verificador.h"
 #include <memory>
 #include <atomic>
+#include <cstdlib>
 #include <charconv>
 #include <chrono>
 #include <ctime>
@@ -263,6 +265,27 @@ int ejecutar(const Config& config, ControlRW& control)
     return correcto ? 0 : 1;
 }
 
+// imprime las anotaciones alrededor de la primera evidencia, para el anexo del informe
+void mostrar_fragmento(const std::vector<AnotacionTraza>& traza, long centro)
+{
+    if (centro < 0) {
+        std::cout << "fragmento: sin evidencia en esta ejecucion\n";
+        return;
+    }
+    static const char* acciones[] = {"Pide", "Entra", "Sale"};
+    const long desde = std::max(0L, centro - 6);
+    const long hasta = std::min(static_cast<long>(traza.size()), centro + 16);
+    for (long i = desde; i < hasta; ++i) {
+        const auto& a = traza[i];
+        std::cout << (i == centro ? "  >> " : "     ") << '#' << i << " hebra " << a.hebra
+                  << ' ' << (a.tipo == Tipo::Lectora ? "L" : "E") << ' '
+                  << acciones[static_cast<int>(a.accion)];
+        if (a.turno >= 0) {
+            std::cout << " turno " << a.turno;
+        }
+        std::cout << '\n';
+    }
+}
 
 int main(int argc, char** argv)
 {
@@ -281,7 +304,7 @@ int main(int argc, char** argv)
             control.reset(atomico);
         }
 
-        const int estado = ejecutar(config,*control);
+        int estado = ejecutar(config,*control);
 
         // Impresion de metricas adicionales segun el modo.
         if (atomico != nullptr) {
@@ -289,8 +312,19 @@ int main(int argc, char** argv)
                       << "fallos_escritoras_esperando=" << atomico->obtener_fallos_escritores_esperando() << '\n'
                       << "fallos_cas=" << atomico->obtener_fallos_cas() << '\n';
         } else if (monitor != nullptr && config.con_traza) {
-            std::cout << "anotaciones_traza=" << monitor->obtener_traza().size() << '\n';
-            // Aqui luego irá la llamada a verificar_traza de Nacho.
+            const auto traza = monitor->obtener_traza();
+            const auto v = verificar_traza(traza, config.politica);
+            std::cout << "anotaciones_traza=" << traza.size() << '\n'
+                      << "politica_ok=" << (v.politica_ok ? "SI" : "NO") << '\n'
+                      << "violaciones=" << v.violaciones << '\n'
+                      << "evidencia=" << v.evidencia << '\n';
+            if (!v.politica_ok) {
+                std::cout << "primera_violacion: " << v.primera_violacion << '\n';
+                estado = 1;
+            }
+            if (std::getenv("RW_FRAGMENTO")) {
+                mostrar_fragmento(traza, v.indice_evidencia);
+            }
         }
         return estado;
     } catch (const std::exception& error) {

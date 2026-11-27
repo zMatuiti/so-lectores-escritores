@@ -38,13 +38,44 @@ las mediciones. El resumen informa el estado final del registro,
 las inconsistencias y solapamientos detectados, el máximo de lectoras
 simultáneas y los tiempos de pared, CPU y espera.
 
+Con traza activa, el programa también ejecuta `verificar_traza` e informa
+`politica_ok=SI/NO`, el número de violaciones (y la primera, con su número
+de anotación) y el indicador de `evidencia` de R6:
+
+- `lectores`: lectoras que entraron con escritoras pendientes.
+- `escritores`: lectoras que pidieron con escritoras pendientes.
+- `fifo`: lectoras que entraron con otra lectora activa.
+
+Definir la variable de entorno `RW_FRAGMENTO=1` imprime las anotaciones
+alrededor de la primera evidencia, para el anexo del informe.
+
+## Pruebas
+
+```sh
+make test            # el verificador acepta trazas validas y detecta cada violacion
+./experimentos.sh    # E1 y E2 con 5 repeticiones (o ./experimentos.sh N)
+```
+
+`experimentos.sh` deja en `resultados/`:
+
+- `e1.csv`: cada ejecución de E1 (tres políticas `cond` y `atomic escritores`).
+- `e2.csv`: cada ejecución de E2 (`escritores`, `notraza`, `8 8 10000 0 0`).
+- `resumen.md`: tablas con conteos de E1 y promedios de E2.
+- `fragmentos.txt`: un fragmento de traza por política.
+
+Si `./rw atomic escritores ...` falla, el script omite el modo atómico.
+Para que sus intentos fallidos aparezcan en las tablas, el modo `atomic`
+debe imprimir `fallos_ocupado=`, `fallos_escritoras_esperando=` y
+`fallos_cas=`.
+
 ## Archivos
 
 - `main.cpp` valida los argumentos, ejecuta las hebras y reúne las mediciones.
 - `monitor_rw.cpp` y `monitor_rw.h` implementan el monitor y registran su traza.
+- `verificador.cpp` y `verificador.h` revisan la traza según la política (R6).
+- `test_verificador.cpp` prueba el verificador con trazas sintéticas.
+- `experimentos.sh` ejecuta E1 y E2 y resume los resultados.
 - `control_rw.h` define la interfaz común para el monitor y la variante atómica.
-
-La verificación automática de la traza queda pendiente.
 
 ## Modo atómico
 El programa también incluye la implementación de la política de escritores
