@@ -19,7 +19,7 @@ void ControlAtomicoRW::entrar_lectura() {
             continue;
         }
         uint64_t nuevo = actual + 1; // suma 1 a lectores activos
-        
+        //Si otra hebra metio mano, compare_exchange_weak actualiza 'actual' solo.
         if (estado.compare_exchange_weak(actual, nuevo, std::memory_order_acq_rel)) {
             return; // Éxito
         }
@@ -29,17 +29,13 @@ void ControlAtomicoRW::entrar_lectura() {
     }
 }
 
-void entrar_escritura() {
-    //
-}
-
 void ControlAtomicoRW::salir_lectura() {
     estado.fetch_sub(1, std::memory_order_acq_rel); // se resta 1 a lectores
 }
 
 void ControlAtomicoRW::entrar_escritura() {
-    //Registrarse como esperando (fetch_add en el campo de espera)
-    //Sumamos 1 en el bit 11 en adelante (1024 = 1 << 10... espera, es 1<<11 = 2048)
+    //Primero me registro como esperando para que las hebras lectoras que lleguen 
+    // despues de esto sepan que voy en camino y no pasen. 
     estado.fetch_add(1ULL << 11, std::memory_order_acq_rel);
 
     uint64_t actual = estado.load();
@@ -53,12 +49,12 @@ void ControlAtomicoRW::entrar_escritura() {
             actual = estado.load();
             continue;
         }
-
-        // Intentar CAS: marcar escritora activa (bit 10) y restar 1 a esperando (restar 1<<11)
+        //admision en el mismo CAS
+        //si entro: marco el bit de escritora activa y me descuento de los esperando.
         uint64_t nuevo = (actual | BIT_ESCRITORA) - (1ULL << 11);
 
         if (estado.compare_exchange_weak(actual, nuevo, std::memory_order_acq_rel)) {
-            return; // Éxito
+            return; // admisión exitosa
         }
         
         fallos_cas.fetch_add(1, std::memory_order_relaxed);
