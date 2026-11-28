@@ -1,5 +1,6 @@
 #include "monitor_rw.h"
-
+#include "control_atomico_rw.h"
+#include <memory>
 #include <atomic>
 #include <charconv>
 #include <chrono>
@@ -20,6 +21,7 @@ using Microsegundos = std::chrono::microseconds;
 struct Config {
     Politica politica;
     std::string_view nombre_politica;
+    std::string_view modo;
     int lectoras;
     int escritoras;
     long operaciones;
@@ -98,11 +100,11 @@ Config leer_config(int argc, char** argv)
     }
     const std::string_view modo = argv[1];
     const std::string_view nombre = argv[2];
-    if (modo == "atomic" && nombre == "escritores") {
-        throw std::invalid_argument("modo atomic pendiente de integracion");
+    if (modo == "atomic" && nombre != "escritores") {
+        throw std::invalid_argument("modo atomic implementa solo política de escritores");
     }
-    if (modo != "cond") {
-        throw std::invalid_argument("modo o combinacion no implementada");
+    if (modo != "cond" && modo != "atomic") {
+        throw std::invalid_argument("modo invalido (use cond o atomic)");
     }
 
     Politica politica;
@@ -261,10 +263,29 @@ int main(int argc, char** argv)
 {
     try {
         const Config config = leer_config(argc, argv);
-        MonitorRW monitor(config.politica, config.con_traza);
-        const int estado = ejecutar(config, monitor);
-        if (config.con_traza) {
-            std::cout << "anotaciones_traza=" << monitor.obtener_traza().size() << '\n';
+        // Usamos un puntero a la clase base para manejar ambas implementaciones.
+        std::unique_ptr<ControlRW> control;
+        MonitorRW* monitor = nullptr;
+        ControlAtomicoRW* atomico = nullptr;
+        
+        if (std::string_view(argv[1]) == "cond") {
+            monitor = new MonitorRW(config.politica, config.con_traza);
+            control.reset(monitor);
+        } else {
+            atomico = new ControlAtomicoRW();
+            control.reset(atomico);
+        }
+
+        const int estado = ejecutar(config,*control);
+
+        // Impresion de metricas adicionales segun el modo.
+        if (atomico != nullptr) {
+            std::cout << "fallos_ocupado=" << atomico->obtener_fallos_ocupado() << '\n'
+                      << "fallos_escritoras_esperando=" << atomico->obtener_fallos_escritoras_esperando() << '\n'
+                      << "fallos_cas=" << atomico->obtener_fallos_cas() << '\n';
+        } else if (monitor != nullptr && config.con_traza) {
+            std::cout << "anotaciones_traza=" << monitor->obtener_traza().size() << '\n';
+            // Aqui luego irá la llamada a verificar_traza de Nacho.
         }
         return estado;
     } catch (const std::exception& error) {
