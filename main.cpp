@@ -13,10 +13,15 @@
 #include <system_error>
 #include <thread>
 #include <vector>
+#include <iostream>
+#include <algorithm>
+
+// g++ -std=c++17 -O2 -Wall -Wextra -pthread main.cpp monitor_rw.cpp control_atomico_rw.cpp -o rw
 
 namespace {
 using Reloj = std::chrono::steady_clock;
 using Microsegundos = std::chrono::microseconds;
+};
 
 struct Config {
     Politica politica;
@@ -87,7 +92,7 @@ long leer_numero(std::string_view texto, long minimo)
     const char* fin = texto.data() + texto.size();
     const auto resultado = std::from_chars(texto.data(), fin, valor);
     if (resultado.ec != std::errc{} || resultado.ptr != fin || valor < minimo) {
-        throw std::invalid_argument("parametro numerico invalido");
+        throw std::invalid_argument("parámetro numérico inválido");
     }
     return valor;
 }
@@ -257,7 +262,7 @@ int ejecutar(const Config& config, ControlRW& control)
     std::cout << "correcto=" << (correcto ? "SI" : "NO") << '\n';
     return correcto ? 0 : 1;
 }
-}
+
 
 int main(int argc, char** argv)
 {
@@ -280,8 +285,8 @@ int main(int argc, char** argv)
 
         // Impresion de metricas adicionales segun el modo.
         if (atomico != nullptr) {
-            std::cout << "fallos_ocupado=" << atomico->obtener_fallos_ocupado() << '\n'
-                      << "fallos_escritoras_esperando=" << atomico->obtener_fallos_escritoras_esperando() << '\n'
+            std::cout << "fallos_ocupado=" << atomico->obtener_fallos_recurso_ocupado() << '\n'
+                      << "fallos_escritoras_esperando=" << atomico->obtener_fallos_escritores_esperando() << '\n'
                       << "fallos_cas=" << atomico->obtener_fallos_cas() << '\n';
         } else if (monitor != nullptr && config.con_traza) {
             std::cout << "anotaciones_traza=" << monitor->obtener_traza().size() << '\n';
