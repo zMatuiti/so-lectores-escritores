@@ -1,5 +1,6 @@
 #include "monitor_rw.h"
-
+#include "control_atomico_rw.h"
+#include <memory>
 #include <atomic>
 #include <charconv>
 #include <chrono>
@@ -12,14 +13,20 @@
 #include <system_error>
 #include <thread>
 #include <vector>
+#include <iostream>
+#include <algorithm>
+
+// g++ -std=c++17 -O2 -Wall -Wextra -pthread main.cpp monitor_rw.cpp control_atomico_rw.cpp -o rw
 
 namespace {
 using Reloj = std::chrono::steady_clock;
 using Microsegundos = std::chrono::microseconds;
+};
 
 struct Config {
     Politica politica;
     std::string_view nombre_politica;
+    std::string_view modo;
     int lectoras;
     int escritoras;
     long operaciones;
@@ -85,7 +92,7 @@ long leer_numero(std::string_view texto, long minimo)
     const char* fin = texto.data() + texto.size();
     const auto resultado = std::from_chars(texto.data(), fin, valor);
     if (resultado.ec != std::errc{} || resultado.ptr != fin || valor < minimo) {
-        throw std::invalid_argument("parametro numerico invalido");
+        throw std::invalid_argument("parámetro numérico inválido");
     }
     return valor;
 }
@@ -98,11 +105,11 @@ Config leer_config(int argc, char** argv)
     }
     const std::string_view modo = argv[1];
     const std::string_view nombre = argv[2];
-    if (modo == "atomic" && nombre == "escritores") {
-        throw std::invalid_argument("modo atomic pendiente de integracion");
+    if (modo == "atomic" && nombre != "escritores") {
+        throw std::invalid_argument("modo atomic implementa solo política de escritores");
     }
-    if (modo != "cond") {
-        throw std::invalid_argument("modo o combinacion no implementada");
+    if (modo != "cond" && modo != "atomic") {
+        throw std::invalid_argument("modo invalido (use cond o atomic)");
     }
 
     Politica politica;
@@ -130,7 +137,7 @@ Config leer_config(int argc, char** argv)
         operaciones > maximo / (2 * escritoras)) {
         throw std::invalid_argument("los totales exceden el rango de long");
     }
-    return {politica, nombre, static_cast<int>(lectoras), static_cast<int>(escritoras),
+    return {politica, nombre, modo, static_cast<int>(lectoras), static_cast<int>(escritoras),
             operaciones, Microsegundos(leer_numero(argv[6], 0)),
             Microsegundos(leer_numero(argv[7], 0)), argc == 8};
 }
@@ -241,7 +248,7 @@ int ejecutar(const Config& config, ControlRW& control)
     const bool correcto = registro.version == esperado &&
         registro.doble_version == 2 * esperado && inconsistencias == 0 &&
         solapamientos == 0 && diagnostico.ocupacion.load() == 0;
-    std::cout << "modo=cond politica=" << config.nombre_politica << '\n'
+    std::cout << "modo=" << config.modo << " politica=" << config.nombre_politica << '\n'
               << "operaciones=" << cantidad * config.operaciones << '\n'
               << "version_final=" << registro.version << '\n'
               << "doble_version_final=" << registro.doble_version << '\n'
@@ -255,16 +262,35 @@ int ejecutar(const Config& config, ControlRW& control)
     std::cout << "correcto=" << (correcto ? "SI" : "NO") << '\n';
     return correcto ? 0 : 1;
 }
-}
+
 
 int main(int argc, char** argv)
 {
     try {
         const Config config = leer_config(argc, argv);
-        MonitorRW monitor(config.politica, config.con_traza);
-        const int estado = ejecutar(config, monitor);
-        if (config.con_traza) {
-            std::cout << "anotaciones_traza=" << monitor.obtener_traza().size() << '\n';
+        // Usamos un puntero a la clase base para manejar ambas implementaciones.
+        std::unique_ptr<ControlRW> control;
+        MonitorRW* monitor = nullptr;
+        ControlAtomicoRW* atomico = nullptr;
+
+        if (config.modo == "cond") {
+            monitor = new MonitorRW(config.politica, config.con_traza);
+            control.reset(monitor);
+        } else {
+            atomico = new ControlAtomicoRW();
+            control.reset(atomico);
+        }
+
+        const int estado = ejecutar(config,*control);
+
+        // Impresion de metricas adicionales segun el modo.
+        if (atomico != nullptr) {
+            std::cout << "fallos_ocupado=" << atomico->obtener_fallos_recurso_ocupado() << '\n'
+                      << "fallos_escritoras_esperando=" << atomico->obtener_fallos_escritores_esperando() << '\n'
+                      << "fallos_cas=" << atomico->obtener_fallos_cas() << '\n';
+        } else if (monitor != nullptr && config.con_traza) {
+            std::cout << "anotaciones_traza=" << monitor->obtener_traza().size() << '\n';
+            // Aqui luego irá la llamada a verificar_traza de Nacho.
         }
         return estado;
     } catch (const std::exception& error) {
