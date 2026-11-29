@@ -3,8 +3,10 @@
 Tarea 2 de Sistemas Operativos, Universidad de Concepción, 2026.
 
 El programa simula hebras que leen y modifican un registro compartido.
-El monitor admite tres políticas: preferencia a lectoras, preferencia a
-escritoras y FIFO.
+El modo `cond` (monitor con mutex y variables de condición) admite tres
+políticas: preferencia a lectoras, preferencia a escritoras y FIFO. El
+modo `atomic` (solo operaciones atómicas y CAS) admite la política de
+escritoras.
 
 ## Compilación
 
@@ -18,9 +20,10 @@ make
 ## Uso
 
 ```text
-./rw cond <politica> <L> <E> <K> <dur_lec_us> <dur_esc_us> [notraza]
+./rw <modo> <politica> <L> <E> <K> <dur_lec_us> <dur_esc_us> [notraza]
 ```
 
+`modo` puede ser `cond` o `atomic`; `atomic` solo acepta `escritores`.
 `politica` puede ser `lectores`, `escritores` o `fifo`. `L` y `E` indican
 las cantidades de hebras lectoras y escritoras. Cada hebra realiza
 `K` operaciones. Las duraciones se indican en microsegundos. Usar
@@ -63,15 +66,19 @@ make test            # el verificador acepta trazas validas y detecta cada viola
 - `resumen.md`: tablas con conteos de E1 y promedios de E2.
 - `fragmentos.txt`: un fragmento de traza por política.
 
-Si `./rw atomic escritores ...` falla, el script omite el modo atómico.
-Para que sus intentos fallidos aparezcan en las tablas, el modo `atomic`
-debe imprimir `fallos_ocupado=`, `fallos_escritoras_esperando=` y
-`fallos_cas=`.
+Para buscar carreras de datos con ThreadSanitizer (la ausencia de
+alertas no prueba corrección):
+
+```sh
+g++ -std=c++17 -O1 -g -fsanitize=thread -pthread main.cpp monitor_rw.cpp control_atomico_rw.cpp verificador.cpp -o rw_tsan
+./rw_tsan cond fifo 6 2 50 50 50
+```
 
 ## Archivos
 
 - `main.cpp` valida los argumentos, ejecuta las hebras y reúne las mediciones.
 - `monitor_rw.cpp` y `monitor_rw.h` implementan el monitor y registran su traza.
+- `control_atomico_rw.cpp` y `control_atomico_rw.h` implementan la variante atómica.
 - `verificador.cpp` y `verificador.h` revisan la traza según la política (R6).
 - `test_verificador.cpp` prueba el verificador con trazas sintéticas.
 - `experimentos.sh` ejecuta E1 y E2 y resume los resultados.
