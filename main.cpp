@@ -137,7 +137,7 @@ Config leer_config(int argc, char** argv)
         operaciones > maximo / (2 * escritoras)) {
         throw std::invalid_argument("los totales exceden el rango de long");
     }
-    return {politica, nombre, static_cast<int>(lectoras), static_cast<int>(escritoras),
+    return {politica, nombre, modo, static_cast<int>(lectoras), static_cast<int>(escritoras),
             operaciones, Microsegundos(leer_numero(argv[6], 0)),
             Microsegundos(leer_numero(argv[7], 0)), argc == 8};
 }
@@ -248,7 +248,7 @@ int ejecutar(const Config& config, ControlRW& control)
     const bool correcto = registro.version == esperado &&
         registro.doble_version == 2 * esperado && inconsistencias == 0 &&
         solapamientos == 0 && diagnostico.ocupacion.load() == 0;
-    std::cout << "modo=cond politica=" << config.nombre_politica << '\n'
+    std::cout << "modo=" << config.modo << " politica=" << config.nombre_politica << '\n'
               << "operaciones=" << cantidad * config.operaciones << '\n'
               << "version_final=" << registro.version << '\n'
               << "doble_version_final=" << registro.doble_version << '\n'
@@ -272,8 +272,8 @@ int main(int argc, char** argv)
         std::unique_ptr<ControlRW> control;
         MonitorRW* monitor = nullptr;
         ControlAtomicoRW* atomico = nullptr;
-        
-        if (std::string_view(argv[1]) == "cond") {
+
+        if (config.modo == "cond") {
             monitor = new MonitorRW(config.politica, config.con_traza);
             control.reset(monitor);
         } else {

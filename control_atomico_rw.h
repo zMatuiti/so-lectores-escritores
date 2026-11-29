@@ -3,7 +3,7 @@
 #include <atomic>
 #include <array>
 
-#include <control_rw.h>
+#include "control_rw.h"
 
 class ControlAtomicoRW : public ControlRW {
     public:
@@ -36,21 +36,17 @@ private:
     //estado empaquetado en una única palabra de 64 bits
     std::atomic<std::uint64_t> estado;
     static_assert(std::atomic<std::uint64_t>::is_always_lock_free, "El CAS debe ser lock-free a nivel de hardware");
-    
+
     // Indexado por id_hebra: cada hebra escribe solo su casilla.
     std::array<Contadores, MAX_HEBRAS> contadores{};
 
     // Casilla de la hebra actual (o una local descartable si id_hebra no es válido).
     Contadores& mis_contadores(Contadores& descarte);
-    // // Contadores de diagnóstico
-    std::atomic<long> fallos_recurso_ocupado{0};
-    std::atomic<long> fallos_escritores_esperando{0};
-    std::atomic<long> fallos_cas{0};
-    
+
     //manipulacion bits
     static constexpr uint64_t MASK_LECTORAS = 0x3FF; // Bits 0-9 (hasta 1023)
     static constexpr uint64_t BIT_ESCRITORA = 0x1 << 10;  // Bit 10
-    static constexpr uint64_t MASK_ESPERANDO = 0x3FF << 11; // Bits 11-20
+    static constexpr unsigned SHIFT_ESPERANDO = 11;
     static constexpr std::uint64_t UNIDAD_ESPERANDO = 1ULL << SHIFT_ESPERANDO;
     static constexpr std::uint64_t MASK_ESPERANDO = 0x3FFULL << SHIFT_ESPERANDO;  // bits 11-20
 

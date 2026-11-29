@@ -44,15 +44,16 @@ simultáneas y los tiempos de pared, CPU y espera.
 - `monitor_rw.cpp` y `monitor_rw.h` implementan el monitor y registran su traza.
 - `control_rw.h` define la interfaz común para el monitor y la variante atómica.
 
-El modo `cond` está disponible. Queda pendiente integrar el modo
-`atomic` y el verificador de trazas.
+La verificación automática de la traza queda pendiente.
 
 ## Modo atómico
 El programa también incluye la implementación de la política de escritores
 usando operaciones atómicas y CAS (sin mutex). Para ejecutarla, usa el modo
 `atomic`:
 
-./rw atomic escritores <L> <E> <K> <dur_lec_us> <dur_esc_us>
+```sh
+./rw atomic escritores 6 2 100 200 500
+```
 
 Al finalizar, imprimirá las mismas métricas de invariantes que el modo `cond`,
 además de la cantidad de intentos fallidos de admisión separados por causa:
