@@ -1,6 +1,7 @@
 #include "verificador.h"
 
 #include <cstddef>
+#include <unordered_map>
 
 namespace {
 void violar(ResultadoVerificacion& r, std::size_t i, const char* regla)
@@ -17,6 +18,13 @@ void evidenciar(ResultadoVerificacion& r, std::size_t i)
         r.indice_evidencia = static_cast<long>(i);
     }
 }
+
+// solicitud en curso de una hebra: Pide la deja pendiente, Entra activa, Sale libre
+struct Solicitud {
+    enum Fase { Libre, Pendiente, Activa } fase = Libre;
+    Tipo tipo = Tipo::Lectora;
+    long turno = -1;
+};
 }
 
 // recorre la traza reconstruyendo lectoras/escritoras activas y pendientes
@@ -26,15 +34,22 @@ ResultadoVerificacion verificar_traza(const std::vector<AnotacionTraza>& traza,
     ResultadoVerificacion r;
     long lec_activas = 0, esc_activas = 0, lec_pendientes = 0, esc_pendientes = 0;
     long entradas = 0, pedidos = 0;
+    // cada anotacion debe continuar la solicitud de su propia hebra
+    std::unordered_map<int, Solicitud> solicitudes;
 
     for (std::size_t i = 0; i < traza.size(); ++i) {
         const AnotacionTraza& a = traza[i];
         const bool lectora = a.tipo == Tipo::Lectora;
         long& activas = lectora ? lec_activas : esc_activas;
         long& pendientes = lectora ? lec_pendientes : esc_pendientes;
+        Solicitud& s = solicitudes[a.hebra];
 
         switch (a.accion) {
         case Accion::Pide:
+            if (s.fase != Solicitud::Libre) {
+                violar(r, i, "la hebra pide con una solicitud en curso");
+                continue;
+            }
             if (politica == Politica::Fifo && a.turno != pedidos) {
                 violar(r, i, "fifo: los turnos no son consecutivos desde 0");
             }
@@ -51,12 +66,14 @@ ResultadoVerificacion verificar_traza(const std::vector<AnotacionTraza>& traza,
                     violar(r, i, "lectores: lectora pide sin escritora activa y no entra de inmediato");
                 }
             }
+            s = {Solicitud::Pendiente, a.tipo, a.turno};
             ++pendientes;
             break;
 
         case Accion::Entra:
-            if (pendientes == 0) {
-                violar(r, i, "entra sin haber pedido");
+            if (s.fase != Solicitud::Pendiente || s.tipo != a.tipo) {
+                violar(r, i, "la hebra entra sin una solicitud pendiente propia de ese tipo");
+                continue;
             }
             if (lectora ? esc_activas > 0 : (lec_activas > 0 || esc_activas > 0)) {
                 violar(r, i, lectora ? "todas: lectora entra con escritora activa"
@@ -77,7 +94,9 @@ ResultadoVerificacion verificar_traza(const std::vector<AnotacionTraza>& traza,
                 }
                 break;
             case Politica::Fifo:
-                if (a.turno != entradas) {
+                if (a.turno != s.turno) {
+                    violar(r, i, "fifo: la hebra entra con un turno que no es el suyo");
+                } else if (a.turno != entradas) {
                     violar(r, i, "fifo: el k-esimo Entra no corresponde al turno k");
                 }
                 if (lectora && lec_activas > 0) {
@@ -85,17 +104,22 @@ ResultadoVerificacion verificar_traza(const std::vector<AnotacionTraza>& traza,
                 }
                 break;
             }
+            s.fase = Solicitud::Activa;
             ++entradas;
             --pendientes;
             ++activas;
             break;
 
         case Accion::Sale:
-            if (activas == 0) {
-                violar(r, i, "sale sin estar activa");
-            } else {
-                --activas;
+            if (s.fase != Solicitud::Activa || s.tipo != a.tipo) {
+                violar(r, i, "la hebra sale sin estar activa con ese tipo");
+                continue;
             }
+            if (politica == Politica::Fifo && a.turno != s.turno) {
+                violar(r, i, "fifo: la hebra sale con un turno que no es el suyo");
+            }
+            s.fase = Solicitud::Libre;
+            --activas;
             break;
         }
     }

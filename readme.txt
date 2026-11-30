@@ -59,7 +59,9 @@ make test            # el verificador acepta trazas validas y detecta cada viola
 ./experimentos.sh    # E1 y E2 con 5 repeticiones (o ./experimentos.sh N)
 ```
 
-`experimentos.sh` deja en `resultados/`:
+Si alguna ejecución de `./rw` falla (`correcto=NO`, `politica_ok=NO`,
+error o señal), `experimentos.sh` se detiene con código 1 y muestra esa
+salida. Si todo pasa, deja en `resultados/`:
 
 - `e1.csv`: cada ejecución de E1 (tres políticas `cond` y `atomic escritores`).
 - `e2.csv`: cada ejecución de E2 (`escritores`, `notraza`, `8 8 10000 0 0`).

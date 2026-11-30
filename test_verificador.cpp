@@ -54,6 +54,22 @@ int main()
     assert(!ok({{0, E, P, 0}, {1, L, P, 1}, {1, L, N, 1}, {1, L, S, 1},
                 {0, E, N, 0}, {0, E, S, 0}}, Politica::Fifo));
 
+    // fifo: la hebra 1 entra con el turno 0, que pidio la hebra 0
+    r = verificar_traza({{0, L, P, 0}, {1, L, P, 1}, {1, L, N, 0}, {0, L, N, 1},
+                         {1, L, S, 0}, {0, L, S, 1}}, Politica::Fifo);
+    assert(!r.politica_ok && r.primera_violacion.rfind("anotacion 2:", 0) == 0);
+    // fifo: sale con un turno distinto al que uso para entrar
+    assert(!ok({{0, L, P, 0}, {0, L, N, 0}, {0, L, S, 7}}, Politica::Fifo));
+
+    // los contadores cuadran pero entra una hebra que no pidio
+    assert(!ok({{0, L, P, -1}, {1, L, N, -1}, {1, L, S, -1}}, Politica::Escritores));
+    // sale una hebra distinta de la que entro
+    assert(!ok({{0, L, P, -1}, {0, L, N, -1}, {1, L, S, -1}}, Politica::Escritores));
+    // entra como escritora tras pedir como lectora
+    assert(!ok({{0, L, P, -1}, {0, E, N, -1}, {0, E, S, -1}}, Politica::Escritores));
+    // pide de nuevo sin haber salido
+    assert(!ok({{0, L, P, -1}, {0, L, N, -1}, {0, L, P, -1}}, Politica::Escritores));
+
     // traza incompleta: hebra pendiente al final
     assert(!ok({{0, L, P, -1}}, Politica::Escritores));
 

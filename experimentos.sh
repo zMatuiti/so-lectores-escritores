@@ -2,12 +2,14 @@
 # Ejecuta E1 (correccion y prioridades) y E2 (costo de sincronizacion).
 # Uso: ./experimentos.sh [repeticiones]   (por defecto 5)
 # Resultados en resultados/: e1.csv, e2.csv, resumen.md, fragmentos.txt
+# Si alguna ejecucion de ./rw falla (correcto=NO, politica_ok=NO, error o
+# senal), el script se detiene con codigo 1 y muestra esa salida.
 set -eu
 
 REP=${1:-5}
 OUT=resultados
 mkdir -p "$OUT"
-make -s rw
+make -s
 
 CONFIGS_E1="1 1 20 500 500
 6 2 100 200 500
@@ -22,62 +24,72 @@ pared_ms cpu_ms espera_lectoras_promedio_us espera_lectoras_maxima_us \
 espera_escritoras_promedio_us espera_escritoras_maxima_us correcto politica_ok violaciones evidencia \
 fallos_ocupado fallos_escritoras_esperando fallos_cas"
 
-VARIANTES="cond:lectores cond:escritores cond:fifo"
-if ./rw atomic escritores 1 1 1 0 0 >/dev/null 2>&1; then
-    VARIANTES="$VARIANTES atomic:escritores"
-    HAY_ATOMIC=1
-else
-    echo "aviso: modo atomic no disponible, se omite" >&2
-    HAY_ATOMIC=0
-fi
+VARIANTES="cond:lectores cond:escritores cond:fifo atomic:escritores"
 
-# ejecuta ./rw y convierte su salida clave=valor en una fila csv
-fila() { # exp rep modo politica L E K dl de [notraza]
-    exp=$1 rep=$2; shift 2
-    salida=$(./rw "$@" 2>&1) || true
-    printf '%s\n' "$salida" | awk -F= -v claves="$CLAVES" \
+# ejecuta ./rw dejando su salida en SALIDA; si falla, detiene el script
+correr() {
+    estado=0
+    SALIDA=$(./rw "$@" 2>&1) || estado=$?
+    if [ "$estado" -ne 0 ]; then
+        printf 'error: ./rw %s termino con codigo %s\n%s\n' "$*" "$estado" "$SALIDA" >&2
+        exit 1
+    fi
+}
+
+# agrega a un csv la salida clave=valor de una ejecucion
+fila() { # archivo exp rep modo politica L E K dl de [notraza]
+    archivo=$1 exp=$2 rep=$3; shift 3
+    correr "$@"
+    printf '%s\n' "$SALIDA" | awk -F= -v claves="$CLAVES" \
         -v pre="$exp,$1,$2,$3,$4,$5,$6,$7,$rep" '
         NF == 2 { v[$1] = $2 }
         END {
             n = split(claves, c, " "); linea = pre
             for (i = 1; i <= n; i++) linea = linea "," ((c[i] in v) ? v[c[i]] : "-")
             print linea
-        }'
+        }' >> "$archivo"
 }
 
 cabecera="experimento,modo,politica,L,E,K,dur_lec_us,dur_esc_us,rep,$(echo $CLAVES | tr ' ' ',')"
 
+# los ciclos leen de un heredoc (no de un pipe) para que exit detenga el script
 echo "E1: $REP repeticiones por caso" >&2
 echo "$cabecera" > "$OUT/e1.csv"
-echo "$CONFIGS_E1" | while read -r l e k dl de; do
+while read -r l e k dl de; do
     for v in $VARIANTES; do
         for r in $(seq "$REP"); do
-            fila E1 "$r" "${v%%:*}" "${v#*:}" "$l" "$e" "$k" "$dl" "$de" >> "$OUT/e1.csv"
+            fila "$OUT/e1.csv" E1 "$r" "${v%%:*}" "${v#*:}" "$l" "$e" "$k" "$dl" "$de"
         done
     done
-done
+done <<EOF
+$CONFIGS_E1
+EOF
 
 echo "E2: politica escritores, notraza" >&2
 echo "$cabecera" > "$OUT/e2.csv"
-MODOS_E2="cond"
-[ "$HAY_ATOMIC" = 1 ] && MODOS_E2="cond atomic"
-echo "$CONFIGS_E2" | while read -r l e k dl de; do
-    for m in $MODOS_E2; do
+while read -r l e k dl de; do
+    for m in cond atomic; do
         for r in $(seq "$REP"); do
-            fila E2 "$r" "$m" escritores "$l" "$e" "$k" "$dl" "$de" notraza >> "$OUT/e2.csv"
+            fila "$OUT/e2.csv" E2 "$r" "$m" escritores "$l" "$e" "$k" "$dl" "$de" notraza
         done
     done
-done
+done <<EOF
+$CONFIGS_E2
+EOF
 
 echo "fragmentos de traza para el anexo" >&2
-{
-    for caso in "lectores 8 1 200 1000 100" "escritores 2 6 100 500 200" "fifo 6 2 100 200 500"; do
+: > "$OUT/fragmentos.txt"
+export RW_FRAGMENTO=1
+for caso in "lectores 8 1 200 1000 100" "escritores 2 6 100 500 200" "fifo 6 2 100 200 500"; do
+    # shellcheck disable=SC2086
+    correr cond $caso
+    {
         echo "### ./rw cond $caso"
-        # shellcheck disable=SC2086
-        RW_FRAGMENTO=1 ./rw cond $caso | grep -E '^( |fragmento|politica_ok|evidencia)'
+        printf '%s\n' "$SALIDA" | grep -E '^( |fragmento|politica_ok|evidencia)'
         echo
-    done
-} > "$OUT/fragmentos.txt"
+    } >> "$OUT/fragmentos.txt"
+done
+unset RW_FRAGMENTO
 
 # resumen: E1 agrupa por caso; E2 promedia las repeticiones
 awk -F, '
