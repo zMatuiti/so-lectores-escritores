@@ -1,0 +1,75 @@
+### ./rw cond lectores 8 1 200 1000 100
+politica_ok=SI
+evidencia=1590
+     #19 hebra 1 L Entra
+     #20 hebra 7 L Pide
+     #21 hebra 7 L Entra
+     #22 hebra 8 E Pide
+     #23 hebra 2 L Sale
+     #24 hebra 2 L Pide
+  >> #25 hebra 2 L Entra
+     #26 hebra 3 L Sale
+     #27 hebra 3 L Pide
+     #28 hebra 3 L Entra
+     #29 hebra 4 L Sale
+     #30 hebra 4 L Pide
+     #31 hebra 4 L Entra
+     #32 hebra 5 L Sale
+     #33 hebra 5 L Pide
+     #34 hebra 5 L Entra
+     #35 hebra 0 L Sale
+     #36 hebra 0 L Pide
+     #37 hebra 0 L Entra
+     #38 hebra 6 L Sale
+     #39 hebra 6 L Pide
+     #40 hebra 6 L Entra
+
+### ./rw cond escritores 2 6 100 500 200
+politica_ok=SI
+evidencia=4
+     #1 hebra 0 L Entra
+     #2 hebra 1 L Pide
+     #3 hebra 1 L Entra
+     #4 hebra 2 E Pide
+     #5 hebra 3 E Pide
+     #6 hebra 0 L Sale
+  >> #7 hebra 0 L Pide
+     #8 hebra 1 L Sale
+     #9 hebra 1 L Pide
+     #10 hebra 4 E Pide
+     #11 hebra 4 E Entra
+     #12 hebra 5 E Pide
+     #13 hebra 6 E Pide
+     #14 hebra 4 E Sale
+     #15 hebra 6 E Entra
+     #16 hebra 4 E Pide
+     #17 hebra 6 E Sale
+     #18 hebra 5 E Entra
+     #19 hebra 6 E Pide
+     #20 hebra 7 E Pide
+     #21 hebra 5 E Sale
+     #22 hebra 7 E Entra
+
+### ./rw cond fifo 6 2 100 200 500
+politica_ok=SI
+evidencia=393
+     #0 hebra 0 L Pide turno 0
+     #1 hebra 0 L Entra turno 0
+     #2 hebra 1 L Pide turno 1
+  >> #3 hebra 1 L Entra turno 1
+     #4 hebra 2 L Pide turno 2
+     #5 hebra 2 L Entra turno 2
+     #6 hebra 1 L Sale turno 1
+     #7 hebra 1 L Pide turno 3
+     #8 hebra 1 L Entra turno 3
+     #9 hebra 3 L Pide turno 4
+     #10 hebra 3 L Entra turno 4
+     #11 hebra 0 L Sale turno 0
+     #12 hebra 0 L Pide turno 5
+     #13 hebra 0 L Entra turno 5
+     #14 hebra 1 L Sale turno 3
+     #15 hebra 1 L Pide turno 6
+     #16 hebra 1 L Entra turno 6
+     #17 hebra 3 L Sale turno 4
+     #18 hebra 3 L Pide turno 7
+
